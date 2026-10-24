@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Gerald POS</title>
   <meta name="theme-color" content="#166534">
-  <meta name="description" content="Gerald POS - cash sales and inventory management">
+  <meta name="description" content="Gerald POS - cash sales, inventory, expenses and business dashboard">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
@@ -93,6 +93,16 @@
       body.printingStock #generatedStockReport th,body.printingStock #generatedStockReport td{padding:5px;border:1px solid #ccc}
       body.printingStock #generatedStockReport .metric{border:1px solid #bbb;background:#fff}
     }
+
+    .dashboard-hero{background:linear-gradient(135deg,#14532d,#15803d);color:#fff;border-radius:16px;padding:18px;margin-bottom:12px}
+    .dashboard-hero h2{margin:0 0 6px;font-size:21px}.dashboard-hero p{margin:0;opacity:.92;font-size:13px}
+    .metric.good{border-left:4px solid #16a34a}.metric.warn{border-left:4px solid #d97706}.metric.bad{border-left:4px solid #dc2626}
+    .section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    .status-pill{display:inline-block;border-radius:99px;padding:4px 8px;font-size:11px;font-weight:700;background:#dcfce7;color:#166534}
+    .status-pill.warn{background:#fef3c7;color:#92400e}.status-pill.bad{background:#fee2e2;color:#991b1b}
+    .inline-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .inline-form .full{grid-column:1/-1}
+    @media(max-width:640px){.inline-form{grid-template-columns:1fr}.inline-form .full{grid-column:auto}}
   </style>
 </head>
 <body>
@@ -120,17 +130,27 @@
 <main id="appMain" class="hidden">
   <div id="appMessage" class="notice hidden"></div>
   <div class="nav">
-    <button class="active" data-page="salesPage">Sales</button>
+    <button class="active" data-page="dashboardPage">Dashboard</button>
+    <button data-page="salesPage">Sales</button>
     <button data-page="productsPage">Products</button>
     <button data-page="stockPage">Stock In</button>
     <button data-page="countPage">Stock Count</button>
     <button data-page="stockMonitorPage">Stock Monitoring</button>
     <button data-page="reportsPage">Reports</button>
+    <button data-page="expensesPage">Expenses</button>
+    <button data-page="inventoryHistoryPage">Inventory History</button>
     <button data-page="assistantPage">Smart Assistant</button>
     <button data-page="backupPage">Backup</button>
   </div>
 
-  <section id="salesPage" class="page">
+  <section id="dashboardPage" class="page">
+    <div class="dashboard-hero"><h2>Store Dashboard</h2><p id="dashboardDate">Your sari-sari store at a glance.</p></div>
+    <div class="grid" id="dashboardMetrics"></div>
+    <div class="card"><div class="section-head"><h2>Stock alerts & smart restock</h2><button class="secondary small" id="refreshDashboardButton" type="button">Refresh</button></div><p class="muted">Restock suggestions use recorded sales from the last 30 days when available, with a minimum target of 3 units. Please review before buying.</p><div id="dashboardRestock" class="tablewrap"></div></div>
+    <div class="card"><h2>Month-to-date performance</h2><div id="dashboardMonthSummary" class="grid"></div><p class="muted">Net estimate = estimated gross profit minus expenses recorded in this app. It is not a complete accounting statement if expenses or product costs are missing.</p></div>
+  </section>
+
+  <section id="salesPage" class="page hidden">
     <div class="card">
       <h2>Today's Sales</h2>
       <div class="grid" id="todaySalesSummary"></div>
@@ -266,7 +286,39 @@
       <div id="recentSalesDaySummary" class="grid" style="margin-top:12px"></div>
       <div id="recentSalesDayTable" class="tablewrap" style="margin-top:10px"></div>
     </div>
-    <div class="card"><h2>All Recent Sales (latest 100)</h2><div id="salesTable" class="tablewrap"></div></div>
+    <div class="card" style="margin-top:12px">
+      <div class="row" style="align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <h2 style="margin:0">All Recent Sales (latest 100)</h2>
+        <button class="secondary" id="toggleAllRecentSalesButton" type="button" aria-expanded="false" aria-controls="allRecentSalesContent">Show All Recent Sales</button>
+      </div>
+      <div id="allRecentSalesContent" class="hidden" style="margin-top:12px">
+        <div id="salesTable" class="tablewrap"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="expensesPage" class="page hidden">
+    <div class="card"><h2>Record store expense</h2><p class="muted">Examples: electricity, transport, packaging, small supplies, rent, or other store costs. Only enter expenses related to the tindahan.</p>
+      <div class="inline-form">
+        <div><label for="expenseDate">Date *</label><input id="expenseDate" type="date"></div>
+        <div><label for="expenseAmount">Amount (₱) *</label><input id="expenseAmount" type="number" min="0.01" step="0.01" placeholder="0.00"></div>
+        <div><label for="expenseCategory">Category *</label><select id="expenseCategory"><option>Supplies</option><option>Electricity</option><option>Transport</option><option>Packaging</option><option>Rent</option><option>Repairs</option><option>Fees</option><option>Other</option></select></div>
+        <div><label for="expenseNote">Note / description *</label><input id="expenseNote" maxlength="180" placeholder="e.g. delivery fare"></div>
+      </div><div class="actions"><button class="primary" id="saveExpenseButton" type="button">Save expense</button></div>
+      <div id="expenseSetupNotice" class="notice hidden"></div>
+    </div>
+    <div class="card"><div class="section-head"><h2>Expense history</h2><button class="secondary small" id="refreshExpensesButton" type="button">Refresh</button></div>
+      <div class="report-controls"><div><label for="expenseMonthFilter">Filter by month</label><input id="expenseMonthFilter" type="month"></div><div><label for="expenseSearch">Search category / note</label><input id="expenseSearch" type="search" placeholder="Search expenses..."></div></div>
+      <div id="expenseSummary" class="grid" style="margin-top:12px"></div><div id="expensesTable" class="tablewrap" style="margin-top:10px"></div>
+    </div>
+  </section>
+
+  <section id="inventoryHistoryPage" class="page hidden">
+    <div class="card"><div class="section-head"><h2>Inventory movement history</h2><button class="secondary small" id="refreshInventoryHistoryButton" type="button">Refresh</button></div>
+      <p class="muted">Records changes from sales, restock, stock count, and new product opening stock after the new database tables are set up. Existing past activity cannot be reconstructed automatically.</p>
+      <div class="report-controls"><div><label for="movementMonthFilter">Filter by month</label><input id="movementMonthFilter" type="month"></div><div><label for="movementTypeFilter">Movement type</label><select id="movementTypeFilter"><option value="all">All movements</option><option value="sale">Sale</option><option value="restock">Restock</option><option value="count">Stock count adjustment</option><option value="opening">Opening stock</option><option value="void">Voided sale / return</option><option value="correction">Correction</option></select></div></div>
+      <div id="movementSummary" class="grid" style="margin-top:12px"></div><div id="inventoryHistoryTable" class="tablewrap" style="margin-top:10px"></div>
+    </div>
   </section>
 
   <section id="assistantPage" class="page hidden">
@@ -308,7 +360,7 @@
   const LOCAL_PRODUCTS = "geraldpos_new_products_v1";
   const LOCAL_SALES = "geraldpos_new_sales_v1";
   const LOCAL_COUNTS = "geraldpos_new_count_drafts_v1";
-  let user = null, products = [], sales = [], cart = [], countDrafts = [], scanner = null, busy = false, productCategoryFilter = "all", stockMonitorFilter = "out";
+  let user = null, products = [], sales = [], cart = [], countDrafts = [], expenses = [], inventoryMovements = [], scanner = null, busy = false, productCategoryFilter = "all", stockMonitorFilter = "out", auxiliaryTablesReady = false;
 
   const $ = id => document.getElementById(id);
   const money = n => "₱" + Number(n || 0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -345,6 +397,29 @@
   function saleFromDb(s) {
     return {id:s.id,date:s.date,day:s.day,items:Array.isArray(s.items)?s.items:[],total:num(s.total),cash:num(s.cash),change:num(s.change_amount),grossProfit:num(s.gross_profit)};
   }
+  async function loadAuxiliaryData() {
+    // These tables are additive and optional until the included SQL setup is run.
+    const [er,mr]=await Promise.all([
+      db.from("store_expenses").select("*").order("expense_date",{ascending:false}),
+      db.from("inventory_movements").select("*").order("created_at",{ascending:false})
+    ]);
+    auxiliaryTablesReady=!er.error&&!mr.error;
+    expenses=er.error?[]:(er.data||[]);
+    inventoryMovements=mr.error?[]:(mr.data||[]);
+    if(!auxiliaryTablesReady){
+      const details=[er.error?.message,mr.error?.message].filter(Boolean).join(" | ");
+      if($("expenseSetupNotice")){ $("expenseSetupNotice").textContent="Expense and inventory-history tables are not ready yet. Run the provided additive SQL setup in Supabase before using these features. Existing sales and products are not changed. "+details; $("expenseSetupNotice").classList.remove("hidden"); }
+    } else if($("expenseSetupNotice")) $("expenseSetupNotice").classList.add("hidden");
+  }
+  async function recordMovement({productId,productName,movementType,quantityBefore,quantityAfter,quantityChange,reason,referenceId=null}) {
+    if(!user) return;
+    try {
+      const {error}=await db.from("inventory_movements").insert({product_id:productId||null,product_name:String(productName||"Unknown product"),movement_type:movementType,quantity_before:num(quantityBefore),quantity_after:num(quantityAfter),quantity_change:num(quantityChange),reason:String(reason||""),reference_id:referenceId,created_by:user.id});
+      if(error) console.warn("Inventory movement was not logged:",error.message);
+    } catch(e){console.warn("Inventory movement was not logged:",e.message);}
+  }
+  function monthKeyNow(){return localDateKey().slice(0,7);}
+
   async function migrateLocalIfCloudEmpty(cloudProducts, cloudSales) {
     // Only migrate local records when the corresponding cloud table is empty.
     if(cloudProducts.length===0) {
@@ -375,6 +450,7 @@
     sales=fresh.sales.map(saleFromDb);
     countDrafts=localRead(LOCAL_COUNTS,[]);
     localWrite();
+    await loadAuxiliaryData();
     renderAll();
   }
   async function updateProduct(p, updates) {
@@ -492,7 +568,9 @@
       if(saleError) throw new Error("Sale was not saved: "+saleError.message);
       for(const line of cart) {
         const p=products.find(x=>x.id===line.productId);
-        await updateProduct(p,{stock:num(p.stock)-line.qty});
+        const before=num(p.stock), after=before-line.qty;
+        await updateProduct(p,{stock:after});
+        await recordMovement({productId:p.id,productName:p.name,movementType:"sale",quantityBefore:before,quantityAfter:after,quantityChange:-line.qty,reason:"Stock sold",referenceId:null});
       }
       cart=[]; $("cashReceived").value="";
       await syncAll();
@@ -510,7 +588,9 @@
     if(barcode && products.some(p=>String(p.barcode).toLowerCase()===barcode.toLowerCase())) return message("That barcode already exists.","error");
     try {
       const p=await insertProduct({name,barcode:barcode||"NOBC-"+Date.now(),cost,price,stock,noBarcode:!barcode,category,quickShow});
-      products.push(p); localWrite(); renderAll();
+      products.push(p); localWrite();
+      if(stock>0) await recordMovement({productId:p.id,productName:p.name,movementType:"opening",quantityBefore:0,quantityAfter:stock,quantityChange:stock,reason:"New product opening stock"});
+      await loadAuxiliaryData(); renderAll();
       ["newName","newBarcode"].forEach(id=>$(id).value=""); $("newCost").value="0";$("newPrice").value="0";$("newStock").value="0";$("newCategory").value="Uncategorized";$("newQuickShow").checked=true;
       message("Product saved and shared with your other phone.","success");
     } catch(e){message("Could not save product: "+e.message,"error");}
@@ -616,7 +696,7 @@
     if(qty<=0)return message("Enter a quantity greater than zero.","error");
     const updates={stock:num(p.stock)+qty};
     if(costText!==""){const cost=num(costText);if(cost<0)return message("Cost cannot be negative.","error");updates.cost=cost;}
-    try{await updateProduct(p,updates);$("stockQty").value="";$("stockCost").value="";await syncAll();message("Stock added and synced.","success");}
+    try{const before=num(p.stock),after=before+qty;await updateProduct(p,updates);await recordMovement({productId:p.id,productName:p.name,movementType:"restock",quantityBefore:before,quantityAfter:after,quantityChange:qty,reason:"Stock in / restock"});$("stockQty").value="";$("stockCost").value="";await syncAll();message("Stock added and synced.","success");}
     catch(e){message("Stock in failed: "+e.message,"error");}
   }
   function renderCountDrafts() {
@@ -635,7 +715,7 @@
     if(!countDrafts.length)return message("Add count items first.","error");
     if(!confirm("Apply these actual quantities to shared inventory? This replaces current system stock for each listed product."))return;
     try{
-      for(const d of countDrafts){const p=products.find(x=>x.id===d.id);if(p)await updateProduct(p,{stock:num(d.qty)});}
+      for(const d of countDrafts){const p=products.find(x=>x.id===d.id);if(p){const before=num(p.stock),after=num(d.qty);await updateProduct(p,{stock:after});if(before!==after)await recordMovement({productId:p.id,productName:p.name,movementType:"count",quantityBefore:before,quantityAfter:after,quantityChange:after-before,reason:"Physical stock count adjustment"});}}
       countDrafts=[];localWrite();await syncAll();renderCountDrafts();message("Stock count applied to shared inventory.","success");
     }catch(e){message("Some counts may not have applied. Refresh and check stock: "+e.message,"error");}
   }
@@ -651,7 +731,7 @@
     try {
       const pid=item.product_id||item.productId;
       const p=products.find(x=>x.id===pid);
-      if(p) await updateProduct(p,{stock:num(p.stock)+qty});
+      if(p){const before=num(p.stock),after=before+qty;await updateProduct(p,{stock:after});await recordMovement({productId:p.id,productName:p.name,movementType:"void",quantityBefore:before,quantityAfter:after,quantityChange:qty,reason:"Voided sale item returned to stock",referenceId:saleId});}
       const remaining=[...(sale.items||[])].map((x,i)=>{
         if(i!==itemIndex)return {...x};
         const newQty=num(x.qty)-qty;
@@ -673,7 +753,7 @@
       for(const item of sale.items) {
         const pid=item.product_id||item.productId;
         const p=products.find(x=>x.id===pid);
-        if(p) await updateProduct(p,{stock:num(p.stock)+num(item.qty)});
+        if(p){const before=num(p.stock),after=before+num(item.qty);await updateProduct(p,{stock:after});await recordMovement({productId:p.id,productName:p.name,movementType:"void",quantityBefore:before,quantityAfter:after,quantityChange:num(item.qty),reason:"Voided sale returned to stock",referenceId:saleId});}
       }
       const {error}=await db.from("sales").update({items:[],total:0,cash:num(sale.cash),change_amount:num(sale.cash),gross_profit:0}).eq("id",saleId);
       if(error)throw error;
@@ -798,7 +878,7 @@
     if(zero.length) insights.push(`<li><strong>Urgent:</strong> ${zero.length} product(s) have zero stock. Check the stock list before accepting sales for these items.</li>`);
     else insights.push(`<li>No products are currently marked out of stock.</li>`);
     if(low.length) insights.push(`<li><strong>Restock planning:</strong> ${low.length} product(s) have 0–2 units. Estimated cost to bring each to 3 units is ${money(estimatedRestock)} using the current stored cost.</li>`);
-    const profitKnown=monthSales.some(s=>num(s.grossProfit)!==0 || (Array.isArray(s.items)&&s.items.some(i=>i.cost!==undefined&&i.cost!==null)));
+    const profitKnown=monthSales.some(s=>num(s.grossProfit)!==0 || (Array.isArray(s.items)&&s.items.every(i=>i.cost!==undefined&&i.cost!==null)));
     if(profitKnown){
       const profit=monthSales.reduce((sum,s)=>sum+(Array.isArray(s.items)&&s.items.length?s.items.reduce((a,i)=>a+(num(i.price)-num(i.cost))*num(i.qty),0):num(s.grossProfit)),0);
       insights.push(`<li><strong>Estimated gross profit this month:</strong> ${money(profit)}. This is not net profit and may be incomplete if older sale items do not contain cost.</li>`);
@@ -839,16 +919,73 @@
     else $("assistantSlowMovers").innerHTML=slow.length?`<p class="muted">No matching sales were found for these products in the last 30 days. Confirm the history is complete before acting.</p><ul>${slow.map(p=>`<li>${escapeHtml(p.name)} — stock ${num(p.stock)}</li>`).join("")}</ul>`:'<p class="success notice">Every listed product has at least one matching sale in the last 30 days, based on loaded records.</p>';
   }
 
-  function renderAll(){renderQuickItems();renderCart();renderProducts();renderCountDrafts();renderTodaySales();renderReports();renderStockMonitor();if($("recentSalesDay"))renderRecentSalesByDay();}
+  function getSaleProfit(s){
+    if(Array.isArray(s.items)&&s.items.length&&s.items.some(i=>i.cost!==undefined&&i.cost!==null)) return s.items.reduce((a,i)=>a+(num(i.price)-num(i.cost))*num(i.qty),0);
+    return num(s.grossProfit);
+  }
+  function renderDashboard(){
+    if(!$('dashboardMetrics')) return;
+    const today=localDateKey(), month=today.slice(0,7);
+    const todaySales=sales.filter(s=>saleDay(s)===today), monthSales=sales.filter(s=>saleDay(s).slice(0,7)===month);
+    const salesToday=todaySales.reduce((a,s)=>a+num(s.total),0), profitToday=todaySales.reduce((a,s)=>a+getSaleProfit(s),0);
+    const salesMonth=monthSales.reduce((a,s)=>a+num(s.total),0), grossMonth=monthSales.reduce((a,s)=>a+getSaleProfit(s),0);
+    const monthExpenses=expenses.filter(e=>String(e.expense_date||e.created_at||'').slice(0,7)===month).reduce((a,e)=>a+num(e.amount),0);
+    const stockUnits=products.reduce((a,p)=>a+num(p.stock),0), stockCost=products.reduce((a,p)=>a+num(p.stock)*num(p.cost),0);
+    const out=products.filter(p=>num(p.stock)<=0), low=products.filter(p=>num(p.stock)>0&&num(p.stock)<=2);
+    $('dashboardDate').textContent=new Date().toLocaleDateString('en-PH',{weekday:'long',year:'numeric',month:'long',day:'numeric'})+' • Shared cloud data';
+    $('dashboardMetrics').innerHTML=`<div class="metric good"><span>Sales today</span><strong>${money(salesToday)}</strong><small>${todaySales.length} transaction(s)</small></div><div class="metric"><span>Estimated gross profit today</span><strong>${money(profitToday)}</strong></div><div class="metric"><span>Sales this month</span><strong>${money(salesMonth)}</strong></div><div class="metric ${grossMonth-monthExpenses<0?'bad':'good'}"><span>Estimated net after logged expenses</span><strong>${money(grossMonth-monthExpenses)}</strong></div><div class="metric"><span>Inventory cost value</span><strong>${money(stockCost)}</strong><small>${stockUnits.toLocaleString('en-PH')} total units</small></div><div class="metric ${out.length?'bad':'good'}"><span>Out of stock</span><strong>${out.length}</strong><small>${low.length} item(s) critical (1–2)</small></div>`;
+    $('dashboardMonthSummary').innerHTML=`<div class="metric"><span>Gross profit (estimate)</span><strong>${money(grossMonth)}</strong></div><div class="metric"><span>Expenses recorded</span><strong>${money(monthExpenses)}</strong></div><div class="metric ${grossMonth-monthExpenses<0?'bad':'good'}"><span>Estimated net after expenses</span><strong>${money(grossMonth-monthExpenses)}</strong></div><div class="metric"><span>Month sales transactions</span><strong>${monthSales.length}</strong></div>`;
+    const cutoff=new Date();cutoff.setDate(cutoff.getDate()-29);const cutoffKey=localDateKey(cutoff);
+    const sold={};
+    sales.forEach(s=>{const d=saleDay(s);if(d<cutoffKey||d>today)return;(s.items||[]).forEach(i=>{const k=String(i.product_id??i.productId??i.name??'').toLowerCase();sold[k]=(sold[k]||0)+num(i.qty);});});
+    const restock=products.map(p=>{const q=sold[String(p.id).toLowerCase()]||sold[String(p.name||'').toLowerCase()]||0;const target=Math.max(3,Math.ceil(q/30*7));const buy=Math.max(0,target-num(p.stock));return {...p,sold30:q,target,buy,estimate:buy*num(p.cost)};}).filter(p=>p.buy>0).sort((a,b)=>b.estimate-a.estimate).slice(0,30);
+    $('dashboardRestock').innerHTML=restock.length?`<table><thead><tr><th>Product</th><th>Stock</th><th>Sold (30d)</th><th>Target</th><th>Suggested buy</th><th>Est. cost</th></tr></thead><tbody>${restock.map(p=>`<tr><td>${escapeHtml(p.name)}<br><span class="muted">${escapeHtml(p.category||'Uncategorized')}</span></td><td>${num(p.stock)}</td><td>${p.sold30}</td><td>${p.target}</td><td><strong>${p.buy}</strong></td><td>${money(p.estimate)}</td></tr>`).join('')}</tbody><tfoot><tr><th colspan="5">Estimated cost if buying all suggested items</th><th>${money(restock.reduce((a,p)=>a+p.estimate,0))}</th></tr></tfoot></table>`:'<p class="success notice">No restock suggestions under the current stock targets.</p>';
+  }
+  async function saveExpense(){
+    const date=$('expenseDate').value||localDateKey(),amount=num($('expenseAmount').value),category=$('expenseCategory').value,note=$('expenseNote').value.trim();
+    if(!amount||amount<=0)return message('Enter an expense amount greater than zero.','error');
+    if(!note)return message('Add a short description for this expense.','error');
+    if(!auxiliaryTablesReady)return message('Expense tables are not ready. Run the provided SQL setup in Supabase first. Existing POS data is safe.','error');
+    busyButton('saveExpenseButton',true);
+    try{const {error}=await db.from('store_expenses').insert({expense_date:date,amount,category,note,created_by:user.id});if(error)throw error;$('expenseAmount').value='';$('expenseNote').value='';await loadAuxiliaryData();renderExpenses();renderDashboard();message('Expense saved and synced across signed-in phones.','success');}
+    catch(e){message('Could not save expense: '+e.message,'error');}
+    finally{busyButton('saveExpenseButton',false);}
+  }
+  async function deleteExpense(id){
+    if(!confirm('Delete this expense record? This changes the expense history only, not sales or inventory.'))return;
+    try{const {error}=await db.from('store_expenses').delete().eq('id',id);if(error)throw error;await loadAuxiliaryData();renderExpenses();renderDashboard();message('Expense record deleted.','success');}
+    catch(e){message('Could not delete expense: '+e.message,'error');}
+  }
+  function renderExpenses(){
+    if(!$('expensesTable'))return;
+    const month=$('expenseMonthFilter').value||monthKeyNow(),q=$('expenseSearch').value.trim().toLowerCase();
+    const list=expenses.filter(e=>String(e.expense_date||e.created_at||'').slice(0,7)===month&&(!q||(String(e.category)+' '+String(e.note)).toLowerCase().includes(q))).sort((a,b)=>String(b.expense_date).localeCompare(String(a.expense_date)));
+    $('expenseSummary').innerHTML=`<div class="metric"><span>Expenses in ${escapeHtml(month)}</span><strong>${money(list.reduce((a,e)=>a+num(e.amount),0))}</strong></div><div class="metric"><span>Records shown</span><strong>${list.length}</strong></div>`;
+    $('expensesTable').innerHTML=list.length?`<table><thead><tr><th>Date</th><th>Category / Note</th><th class="right">Amount</th><th>Action</th></tr></thead><tbody>${list.map(e=>`<tr><td>${escapeHtml(e.expense_date||'')}</td><td><strong>${escapeHtml(e.category||'Other')}</strong><br>${escapeHtml(e.note||'')}</td><td class="right">${money(e.amount)}</td><td><button class="danger small" data-delete-expense="${escapeHtml(e.id)}">Delete</button></td></tr>`).join('')}</tbody><tfoot><tr><th colspan="2">TOTAL EXPENSES SHOWN</th><th class="right">${money(list.reduce((a,e)=>a+num(e.amount),0))}</th><th></th></tr></tfoot></table>`:'<p class="muted">No expenses found for this month/search.</p>';
+    $('expensesTable').querySelectorAll('[data-delete-expense]').forEach(b=>b.addEventListener('click',()=>deleteExpense(b.dataset.deleteExpense)));
+  }
+  function renderInventoryHistory(){
+    if(!$('inventoryHistoryTable'))return;
+    const month=$('movementMonthFilter').value||monthKeyNow(),type=$('movementTypeFilter').value;
+    const list=inventoryMovements.filter(m=>String(m.created_at||'').slice(0,7)===month&&(type==='all'||m.movement_type===type));
+    const net=list.reduce((a,m)=>a+num(m.quantity_change),0);
+    $('movementSummary').innerHTML=`<div class="metric"><span>Movements shown</span><strong>${list.length}</strong></div><div class="metric"><span>Net quantity change</span><strong>${net>0?'+':''}${net}</strong></div>`;
+    $('inventoryHistoryTable').innerHTML=list.length?`<table><thead><tr><th>Date / Time</th><th>Product</th><th>Type / Reason</th><th>Before</th><th>Change</th><th>After</th></tr></thead><tbody>${list.map(m=>`<tr><td>${escapeHtml(m.created_at?new Date(m.created_at).toLocaleString('en-PH'):m.created_at)}</td><td>${escapeHtml(m.product_name||'Unknown product')}</td><td><span class="status-pill ${m.movement_type==='sale'?'warn':''}">${escapeHtml(m.movement_type||'movement')}</span><br><span class="muted">${escapeHtml(m.reason||'')}</span></td><td>${num(m.quantity_before)}</td><td>${num(m.quantity_change)>0?'+':''}${num(m.quantity_change)}</td><td>${num(m.quantity_after)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">No movement history for this filter yet. New movements will be recorded after the database setup is complete.</p>';
+  }
+
+  function renderAll(){renderQuickItems();renderCart();renderProducts();renderCountDrafts();renderTodaySales();renderReports();renderStockMonitor();renderDashboard();renderExpenses();renderInventoryHistory();if($("recentSalesDay"))renderRecentSalesByDay();}
   function switchPage(id){
     document.querySelectorAll(".page").forEach(p=>p.classList.toggle("hidden",p.id!==id));
     document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===id));
     if(id==="reportsPage")renderReports();
     if(id==="stockMonitorPage")renderStockMonitor();
+    if(id==="dashboardPage")renderDashboard();
+    if(id==="expensesPage")renderExpenses();
+    if(id==="inventoryHistoryPage")renderInventoryHistory();
     if(id==="assistantPage")assistantRender();
   }
   async function exportBackup(){
-    const data={app:"Gerald POS",version:3,exportedAt:new Date().toISOString(),products,sales};
+    const data={app:"Gerald POS",version:4,exportedAt:new Date().toISOString(),products,sales,expenses,inventoryMovements};
     const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
     const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="gerald-pos-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(a.href);
   }
@@ -859,13 +996,23 @@
       if(!Array.isArray(data.products)||!Array.isArray(data.sales))throw new Error("This does not look like a Gerald POS backup.");
       const current=await cloudLoad();
       if(current.products.length||current.sales.length)throw new Error("Restore stopped because cloud data already exists. This protects existing shared data from being overwritten.");
+      if((Array.isArray(data.expenses)&&data.expenses.length)||(Array.isArray(data.inventoryMovements)&&data.inventoryMovements.length)){
+        await loadAuxiliaryData();
+        if(!auxiliaryTablesReady)throw new Error("This backup contains expenses or inventory history, but the add-on tables are not ready. Run the supplied additive SQL setup first. No products or sales have been restored yet.");
+      }
       for(const p of data.products){
         const row={name:String(p.name||"Unnamed product"),barcode:String(p.barcode||""),cost:num(p.cost),price:num(p.price),stock:num(p.stock),no_barcode:!!(p.noBarcode||p.no_barcode),category:String(p.category||"Uncategorized"),quick_show:p.quickShow!==false};
         const {error}=await db.from("products").insert(row);if(error)throw error;
       }
       for(const s of data.sales){
-        const row={date:s.date||new Date().toISOString(),day:s.day||new Date().toISOString().slice(0,10),items:s.items||[],total:num(s.total),cash:num(s.cash),change_amount:num(s.change),gross_profit:num(s.grossProfit),created_by:user.id};
+        const row={date:s.date||new Date().toISOString(),day:s.day||new Date().toISOString().slice(0,10),items:s.items||[],total:num(s.total),cash:num(s.cash),change_amount:num(s.change??s.change_amount),gross_profit:num(s.grossProfit??s.gross_profit),created_by:user.id};
         const {error}=await db.from("sales").insert(row);if(error)throw error;
+      }
+      for(const e of (Array.isArray(data.expenses)?data.expenses:[])){
+        const {error}=await db.from("store_expenses").insert({expense_date:e.expense_date||new Date().toISOString().slice(0,10),amount:num(e.amount),category:String(e.category||"Other"),note:String(e.note||"Restored expense"),created_by:user.id});if(error)throw error;
+      }
+      for(const m of (Array.isArray(data.inventoryMovements)?data.inventoryMovements:[])){
+        const {error}=await db.from("inventory_movements").insert({product_id:m.product_id==null?null:String(m.product_id),product_name:String(m.product_name||"Unknown product"),movement_type:["sale","restock","count","opening","void","correction"].includes(m.movement_type)?m.movement_type:"correction",quantity_before:num(m.quantity_before),quantity_after:num(m.quantity_after),quantity_change:num(m.quantity_change),reason:String(m.reason||"Restored backup"),reference_id:m.reference_id==null?null:String(m.reference_id),created_by:user.id});if(error)throw error;
       }
       await syncAll();message("Backup restored to the empty cloud tables.","success");
     }catch(e){message("Restore failed: "+e.message,"error");}
@@ -880,7 +1027,7 @@
   }
   async function signOut(){
     try{await db.auth.signOut();}catch{}
-    user=null;products=[];sales=[];cart=[];countDrafts=[];
+    user=null;products=[];sales=[];cart=[];countDrafts=[];expenses=[];inventoryMovements=[];auxiliaryTablesReady=false;
     $("appMain").classList.add("hidden");$("loginScreen").classList.remove("hidden");$("password").value="";
   }
 
@@ -973,6 +1120,22 @@
   $("applyCountButton").addEventListener("click",applyCounts);
   $("clearCountButton").addEventListener("click",()=>{if(confirm("Clear the current count list?")){countDrafts=[];localWrite();renderCountDrafts();}});
   $("refreshReportsButton").addEventListener("click",renderReports);
+  $("refreshDashboardButton").addEventListener("click",renderDashboard);
+  $("saveExpenseButton").addEventListener("click",saveExpense);
+  $("refreshExpensesButton").addEventListener("click",async()=>{await loadAuxiliaryData();renderExpenses();renderDashboard();});
+  $("expenseMonthFilter").addEventListener("change",renderExpenses);
+  $("expenseSearch").addEventListener("input",renderExpenses);
+  $("refreshInventoryHistoryButton").addEventListener("click",async()=>{await loadAuxiliaryData();renderInventoryHistory();});
+  $("movementMonthFilter").addEventListener("change",renderInventoryHistory);
+  $("movementTypeFilter").addEventListener("change",renderInventoryHistory);
+  // Keep the long all-sales table collapsed by default; this only changes visibility, not sales data.
+  $("toggleAllRecentSalesButton").addEventListener("click",()=>{
+    const content=$("allRecentSalesContent");
+    const isHidden=content.classList.contains("hidden");
+    content.classList.toggle("hidden",!isHidden);
+    $("toggleAllRecentSalesButton").textContent=isHidden?"Hide All Recent Sales":"Show All Recent Sales";
+    $("toggleAllRecentSalesButton").setAttribute("aria-expanded",String(isHidden));
+  });
   $("recentSalesDay").value=localDateKey();
   $("recentSalesDay").addEventListener("change",renderRecentSalesByDay);
   $("recentSalesSearch").addEventListener("input",renderRecentSalesByDay);
@@ -983,6 +1146,9 @@
   $("generateReportButton").addEventListener("click",generateSalesReport);
   $("printReportButton").addEventListener("click",printGeneratedReport);
   $("reportType").addEventListener("change",()=>{$("reportDay").disabled=$("reportType").value!=="day";$("reportMonth").disabled=$("reportType").value!=="month";});
+  $("expenseDate").value=localDateKey();
+  $("expenseMonthFilter").value=localDateKey().slice(0,7);
+  $("movementMonthFilter").value=localDateKey().slice(0,7);
   $("reportMonth").value=localDateKey().slice(0,7);
   $("summaryMonth").value=localDateKey().slice(0,7);
   $("reportDay").value=localDateKey();
