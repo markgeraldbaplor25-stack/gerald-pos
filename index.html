@@ -92,8 +92,15 @@
       body.printingStock #generatedStockReport table{min-width:0;width:100%;font-size:10px}
       body.printingStock #generatedStockReport th,body.printingStock #generatedStockReport td{padding:5px;border:1px solid #ccc}
       body.printingStock #generatedStockReport .metric{border:1px solid #bbb;background:#fff}
+      body.printingCashFlow *{visibility:hidden!important}
+      body.printingCashFlow #generatedCashFlowReport,body.printingCashFlow #generatedCashFlowReport *{visibility:visible!important}
+      body.printingCashFlow #generatedCashFlowReport{display:block!important;position:absolute;left:0;top:0;width:100%;border:0;box-shadow:none;padding:0;margin:0}
+      body.printingCashFlow #generatedCashFlowReport table{min-width:0;width:100%;font-size:11px}
+      body.printingCashFlow #generatedCashFlowReport th,body.printingCashFlow #generatedCashFlowReport td{padding:6px;border:1px solid #ccc}
     }
 
+    .live-clock{text-align:right;min-width:125px}.live-clock strong{display:block;font-size:19px;letter-spacing:.4px}.live-clock span{display:block;font-size:12px;opacity:.9;margin-top:3px}
+    .cashflow-red{color:#b91c1c!important}
     .dashboard-hero{background:linear-gradient(135deg,#14532d,#15803d);color:#fff;border-radius:16px;padding:18px;margin-bottom:12px}
     .dashboard-hero h2{margin:0 0 6px;font-size:21px}.dashboard-hero p{margin:0;opacity:.92;font-size:13px}
     .metric.good{border-left:4px solid #16a34a}.metric.warn{border-left:4px solid #d97706}.metric.bad{border-left:4px solid #dc2626}
@@ -102,7 +109,7 @@
     .status-pill.warn{background:#fef3c7;color:#92400e}.status-pill.bad{background:#fee2e2;color:#991b1b}
     .inline-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
     .inline-form .full{grid-column:1/-1}
-    @media(max-width:640px){.inline-form{grid-template-columns:1fr}.inline-form .full{grid-column:auto}}
+    @media(max-width:640px){.inline-form{grid-template-columns:1fr}.inline-form .full{grid-column:auto}.live-clock{min-width:95px}.live-clock strong{font-size:15px}.live-clock span{font-size:10px}header .top{align-items:flex-start}}
   </style>
 </head>
 <body>
@@ -123,6 +130,7 @@
 <header>
   <div class="top">
     <div><h1>Gerald POS</h1><p>Cash sales • Inventory • Month-end summary</p></div>
+    <div id="liveClock" class="live-clock" aria-live="off"><strong id="liveTime">--:--:-- --</strong><span id="liveDate">Loading date...</span></div>
     <button class="secondary small" id="logoutButton">Log out</button>
   </div>
 </header>
@@ -138,6 +146,7 @@
     <button data-page="stockMonitorPage">Stock Monitoring</button>
     <button data-page="reportsPage">Reports</button>
     <button data-page="expensesPage">Expenses</button>
+    <button data-page="cashFlowPage">Cash Flow Expenses</button>
     <button data-page="inventoryHistoryPage">Inventory History</button>
     <button data-page="assistantPage">Smart Assistant</button>
     <button data-page="backupPage">Backup</button>
@@ -313,6 +322,43 @@
     </div>
   </section>
 
+  <section id="cashFlowPage" class="page hidden">
+    <div class="card">
+      <h2>Cash Flow Expenses</h2>
+      <p class="muted">Itala lamang ang kabuuang perang inilabas para sa mga biniling items. Hindi kailangang ilista ang bawat item. Hiwalay ito sa regular Expenses at hindi ibabawas sa Gross Sales o Gross Profit.</p>
+      <div class="inline-form">
+        <div class="full"><label for="cashFlowDescription">Description / Binili *</label><input id="cashFlowDescription" type="text" maxlength="180" placeholder="Hal. bumili sigarilyo"></div>
+        <div><label for="cashFlowAmount">Total amount (₱) *</label><input id="cashFlowAmount" type="number" min="0.01" step="0.01" placeholder="321.00"></div>
+        <div><label for="cashFlowDate">Date *</label><input id="cashFlowDate" type="date"></div>
+      </div>
+      <div class="actions"><button class="primary" id="saveCashFlowButton" type="button">Save cash flow record</button><button class="secondary" id="refreshCashFlowButton" type="button">Refresh</button></div>
+      <div id="cashFlowSetupNotice" class="notice hidden"></div>
+    </div>
+    <div class="card">
+      <h2>Cash Flow Records & Printable Report</h2>
+      <div class="report-controls">
+        <div><label for="cashFlowReportType">Report view</label><select id="cashFlowReportType"><option value="month">Monthly report</option><option value="day">Daily report</option></select></div>
+        <div><label for="cashFlowMonth">Select month</label><input id="cashFlowMonth" type="month"></div>
+        <div><label for="cashFlowDay">Select day</label><input id="cashFlowDay" type="date"></div>
+      </div>
+      <div class="actions"><button class="primary" id="printCashFlowButton" type="button">Print / Save as PDF</button></div>
+      <div id="cashFlowSummary" class="grid" style="margin-top:12px"></div>
+      <div id="cashFlowTable" class="tablewrap" style="margin-top:10px"></div>
+      <div id="generatedCashFlowReport" class="card hidden"></div>
+    </div>
+    <div class="card">
+      <h2>One-time database setup</h2>
+      <p class="muted">Run this additional SQL once in Supabase → SQL Editor → New query → Run. This creates a separate table only; it does not modify products, sales, regular expenses, or old records.</p>
+      <pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f8faf8;padding:12px;border-radius:9px;font-size:12px">-- Add description column safely; existing records are preserved.
+alter table public.cash_flow_expenses
+add column if not exists description text;
+
+-- New records should include a description.
+-- Existing older rows may remain blank.</pre>
+      <p class="muted">Walang delete button ang bagong tab para maiwasan ang aksidenteng pagbura ng cash flow records.</p>
+    </div>
+  </section>
+
   <section id="inventoryHistoryPage" class="page hidden">
     <div class="card"><div class="section-head"><h2>Inventory movement history</h2><button class="secondary small" id="refreshInventoryHistoryButton" type="button">Refresh</button></div>
       <p class="muted">Records changes from sales, restock, stock count, and new product opening stock after the new database tables are set up. Existing past activity cannot be reconstructed automatically.</p>
@@ -360,7 +406,7 @@
   const LOCAL_PRODUCTS = "geraldpos_new_products_v1";
   const LOCAL_SALES = "geraldpos_new_sales_v1";
   const LOCAL_COUNTS = "geraldpos_new_count_drafts_v1";
-  let user = null, products = [], sales = [], cart = [], countDrafts = [], expenses = [], inventoryMovements = [], scanner = null, busy = false, productCategoryFilter = "all", stockMonitorFilter = "out", auxiliaryTablesReady = false;
+  let user = null, products = [], sales = [], cart = [], countDrafts = [], expenses = [], cashFlowExpenses = [], inventoryMovements = [], scanner = null, busy = false, productCategoryFilter = "all", stockMonitorFilter = "out", auxiliaryTablesReady = false, cashFlowReady = false;
 
   const $ = id => document.getElementById(id);
   const money = n => "₱" + Number(n || 0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -399,13 +445,20 @@
   }
   async function loadAuxiliaryData() {
     // These tables are additive and optional until the included SQL setup is run.
-    const [er,mr]=await Promise.all([
+    const [er,mr,cr]=await Promise.all([
       db.from("store_expenses").select("*").order("expense_date",{ascending:false}),
-      db.from("inventory_movements").select("*").order("created_at",{ascending:false})
+      db.from("inventory_movements").select("*").order("created_at",{ascending:false}),
+      db.from("cash_flow_expenses").select("*").order("expense_date",{ascending:false})
     ]);
     auxiliaryTablesReady=!er.error&&!mr.error;
+    cashFlowReady=!cr.error;
     expenses=er.error?[]:(er.data||[]);
+    cashFlowExpenses=cr.error?[]:(cr.data||[]);
     inventoryMovements=mr.error?[]:(mr.data||[]);
+    if($("cashFlowSetupNotice")){
+      if(!cashFlowReady){$("cashFlowSetupNotice").textContent="Hindi pa naka-setup ang hiwalay na cash_flow_expenses table. Patakbuhin muna ang SQL sa ibaba. Hindi gagalawin ang lumang records."+(cr.error?.message?" Details: "+cr.error.message:"");$("cashFlowSetupNotice").classList.remove("hidden");}
+      else $("cashFlowSetupNotice").classList.add("hidden");
+    }
     if(!auxiliaryTablesReady){
       const details=[er.error?.message,mr.error?.message].filter(Boolean).join(" | ");
       if($("expenseSetupNotice")){ $("expenseSetupNotice").textContent="Expense and inventory-history tables are not ready yet. Run the provided additive SQL setup in Supabase before using these features. Existing sales and products are not changed. "+details; $("expenseSetupNotice").classList.remove("hidden"); }
@@ -930,10 +983,11 @@
     const salesToday=todaySales.reduce((a,s)=>a+num(s.total),0), profitToday=todaySales.reduce((a,s)=>a+getSaleProfit(s),0);
     const salesMonth=monthSales.reduce((a,s)=>a+num(s.total),0), grossMonth=monthSales.reduce((a,s)=>a+getSaleProfit(s),0);
     const monthExpenses=expenses.filter(e=>String(e.expense_date||e.created_at||'').slice(0,7)===month).reduce((a,e)=>a+num(e.amount),0);
+    const cashFlowMonth=cashFlowExpenses.filter(e=>String(e.expense_date||'').slice(0,7)===month).reduce((a,e)=>a+num(e.amount),0);
     const stockUnits=products.reduce((a,p)=>a+num(p.stock),0), stockCost=products.reduce((a,p)=>a+num(p.stock)*num(p.cost),0);
     const out=products.filter(p=>num(p.stock)<=0), low=products.filter(p=>num(p.stock)>0&&num(p.stock)<=2);
     $('dashboardDate').textContent=new Date().toLocaleDateString('en-PH',{weekday:'long',year:'numeric',month:'long',day:'numeric'})+' • Shared cloud data';
-    $('dashboardMetrics').innerHTML=`<div class="metric good"><span>Sales today</span><strong>${money(salesToday)}</strong><small>${todaySales.length} transaction(s)</small></div><div class="metric"><span>Estimated gross profit today</span><strong>${money(profitToday)}</strong></div><div class="metric"><span>Sales this month</span><strong>${money(salesMonth)}</strong></div><div class="metric ${grossMonth-monthExpenses<0?'bad':'good'}"><span>Estimated net after logged expenses</span><strong>${money(grossMonth-monthExpenses)}</strong></div><div class="metric"><span>Inventory cost value</span><strong>${money(stockCost)}</strong><small>${stockUnits.toLocaleString('en-PH')} total units</small></div><div class="metric ${out.length?'bad':'good'}"><span>Out of stock</span><strong>${out.length}</strong><small>${low.length} item(s) critical (1–2)</small></div>`;
+    $('dashboardMetrics').innerHTML=`<div class="metric good"><span>Sales today</span><strong>${money(salesToday)}</strong><small>${todaySales.length} transaction(s)</small></div><div class="metric"><span>Estimated gross profit today</span><strong>${money(profitToday)}</strong></div><div class="metric"><span>Sales this month</span><strong>${money(salesMonth)}</strong></div><div class="metric ${grossMonth-monthExpenses<0?'bad':'good'}"><span>Estimated net after logged expenses</span><strong>${money(grossMonth-monthExpenses)}</strong></div><div class="metric"><span>Total cash flow ng buwan na ito</span><strong class="cashflow-red">${money(cashFlowMonth)}</strong></div><div class="metric"><span>Inventory cost value</span><strong>${money(stockCost)}</strong><small>${stockUnits.toLocaleString('en-PH')} total units</small></div><div class="metric ${out.length?'bad':'good'}"><span>Out of stock</span><strong>${out.length}</strong><small>${low.length} item(s) critical (1–2)</small></div>`;
     $('dashboardMonthSummary').innerHTML=`<div class="metric"><span>Gross profit (estimate)</span><strong>${money(grossMonth)}</strong></div><div class="metric"><span>Expenses recorded</span><strong>${money(monthExpenses)}</strong></div><div class="metric ${grossMonth-monthExpenses<0?'bad':'good'}"><span>Estimated net after expenses</span><strong>${money(grossMonth-monthExpenses)}</strong></div><div class="metric"><span>Month sales transactions</span><strong>${monthSales.length}</strong></div>`;
     const cutoff=new Date();cutoff.setDate(cutoff.getDate()-29);const cutoffKey=localDateKey(cutoff);
     const sold={};
@@ -964,6 +1018,43 @@
     $('expensesTable').innerHTML=list.length?`<table><thead><tr><th>Date</th><th>Category / Note</th><th class="right">Amount</th><th>Action</th></tr></thead><tbody>${list.map(e=>`<tr><td>${escapeHtml(e.expense_date||'')}</td><td><strong>${escapeHtml(e.category||'Other')}</strong><br>${escapeHtml(e.note||'')}</td><td class="right">${money(e.amount)}</td><td><button class="danger small" data-delete-expense="${escapeHtml(e.id)}">Delete</button></td></tr>`).join('')}</tbody><tfoot><tr><th colspan="2">TOTAL EXPENSES SHOWN</th><th class="right">${money(list.reduce((a,e)=>a+num(e.amount),0))}</th><th></th></tr></tfoot></table>`:'<p class="muted">No expenses found for this month/search.</p>';
     $('expensesTable').querySelectorAll('[data-delete-expense]').forEach(b=>b.addEventListener('click',()=>deleteExpense(b.dataset.deleteExpense)));
   }
+  async function saveCashFlow(){
+    const date=$("cashFlowDate").value||localDateKey(),amount=num($("cashFlowAmount").value),description=$("cashFlowDescription").value.trim();
+    if(!description)return message("Ilagay ang description, halimbawa: bumili sigarilyo.","error");
+    if(!amount||amount<=0)return message("Maglagay ng total amount na higit sa zero.","error");
+    if(!cashFlowReady)return message("I-setup muna ang cash flow table gamit ang SQL sa Supabase.","error");
+    busyButton("saveCashFlowButton",true);
+    try{
+      const {error}=await db.from("cash_flow_expenses").insert({expense_date:date,description,amount,created_by:user.id});
+      if(error)throw error;
+      $("cashFlowDescription").value="";$("cashFlowAmount").value="";
+      await loadAuxiliaryData();renderCashFlow();renderDashboard();
+      message("Cash flow record saved.","success");
+    }catch(e){message("Hindi na-save ang cash flow: "+e.message,"error");}
+    finally{busyButton("saveCashFlowButton",false);}
+  }
+  function renderCashFlow(){
+    if(!$("cashFlowTable"))return;
+    const month=$("cashFlowMonth").value||monthKeyNow(),day=$("cashFlowDay").value||localDateKey(),type=$("cashFlowReportType").value;
+    const list=cashFlowExpenses.filter(e=>type==="day"?String(e.expense_date)===day:String(e.expense_date).slice(0,7)===month).sort((a,b)=>String(b.expense_date).localeCompare(String(a.expense_date))||String(b.created_at||"").localeCompare(String(a.created_at||"")));
+    const total=list.reduce((a,e)=>a+num(e.amount),0);
+    $("cashFlowSummary").innerHTML=`<div class="metric"><span>${type==="day"?"Total cash flow for "+escapeHtml(day):"Total cash flow for "+escapeHtml(month)}</span><strong class="cashflow-red">${money(total)}</strong></div><div class="metric"><span>Number of records</span><strong>${list.length}</strong></div>`;
+    $("cashFlowTable").innerHTML=list.length?`<table><thead><tr><th>Date</th><th>Description / Binili</th><th class="right">Total amount</th><th>Recorded</th></tr></thead><tbody>${list.map(e=>`<tr><td>${escapeHtml(e.expense_date||"")}</td><td>${escapeHtml(e.description||"(Old record — walang description)")}</td><td class="right cashflow-red"><strong>${money(e.amount)}</strong></td><td>${e.created_at?escapeHtml(new Date(e.created_at).toLocaleTimeString("en-PH",{hour:"2-digit",minute:"2-digit",hour12:true})):"—"}</td></tr>`).join("")}</tbody><tfoot><tr><th colspan="2">TOTAL</th><th class="right cashflow-red">${money(total)}</th><th></th></tr></tfoot></table>`:'<p class="muted">Wala pang cash flow record sa napiling araw/buwan.</p>';
+    const grouped={};list.forEach(e=>{const d=String(e.expense_date||"");grouped[d]=(grouped[d]||0)+num(e.amount);});
+    const dailyRows=Object.entries(grouped).sort((a,b)=>a[0].localeCompare(b[0])).map(([d,a])=>`<tr><td>${escapeHtml(d)}</td><td class="right">${money(a)}</td></tr>`).join("");
+    $("generatedCashFlowReport").innerHTML=`<div class="print-heading"><h1>Gerald POS</h1><p>Cash Flow Expenses — ${type==="day"?escapeHtml(day):escapeHtml(month)}</p><p>Printed: ${escapeHtml(new Date().toLocaleString("en-PH"))}</p></div><h2>Cash Flow Expenses — ${type==="day"?escapeHtml(day):escapeHtml(month)}</h2><p class="muted">Record of total cash paid for purchased items. Separate from gross sales and gross profit.</p><div class="metric"><span>TOTAL CASH FLOW</span><strong class="cashflow-red">${money(total)}</strong></div><h3>Daily totals</h3><table><thead><tr><th>Date</th><th class="right">Total amount</th></tr></thead><tbody>${dailyRows||'<tr><td colspan="2">No records.</td></tr>'}</tbody><tfoot><tr><th>GRAND TOTAL</th><th class="right">${money(total)}</th></tr></tfoot></table><h3>Individual records</h3><table><thead><tr><th>Date</th><th>Description / Binili</th><th class="right">Amount</th><th>Time recorded</th></tr></thead><tbody>${list.map(e=>`<tr><td>${escapeHtml(e.expense_date||"")}</td><td>${escapeHtml(e.description||"(Old record — walang description)")}</td><td class="right">${money(e.amount)}</td><td>${e.created_at?escapeHtml(new Date(e.created_at).toLocaleString("en-PH",{hour12:true})):"—"}</td></tr>`).join("")||'<tr><td colspan="4">No records.</td></tr>'}</tbody></table><p>Note: This report is for cash tracking only. It does not change sales, gross sales, or gross profit.</p>`;
+  }
+  function printCashFlow(){
+    renderCashFlow();document.body.classList.add("printingCashFlow");
+    const done=()=>{document.body.classList.remove("printingCashFlow");window.removeEventListener("afterprint",done);};
+    window.addEventListener("afterprint",done);window.print();setTimeout(done,1500);
+  }
+  function updateLiveClock(){
+    const now=new Date();
+    $("liveTime").textContent=now.toLocaleTimeString("en-PH",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:true});
+    $("liveDate").textContent=now.toLocaleDateString("en-PH",{weekday:"short",year:"numeric",month:"short",day:"numeric"});
+  }
+
   function renderInventoryHistory(){
     if(!$('inventoryHistoryTable'))return;
     const month=$('movementMonthFilter').value||monthKeyNow(),type=$('movementTypeFilter').value;
@@ -973,7 +1064,7 @@
     $('inventoryHistoryTable').innerHTML=list.length?`<table><thead><tr><th>Date / Time</th><th>Product</th><th>Type / Reason</th><th>Before</th><th>Change</th><th>After</th></tr></thead><tbody>${list.map(m=>`<tr><td>${escapeHtml(m.created_at?new Date(m.created_at).toLocaleString('en-PH'):m.created_at)}</td><td>${escapeHtml(m.product_name||'Unknown product')}</td><td><span class="status-pill ${m.movement_type==='sale'?'warn':''}">${escapeHtml(m.movement_type||'movement')}</span><br><span class="muted">${escapeHtml(m.reason||'')}</span></td><td>${num(m.quantity_before)}</td><td>${num(m.quantity_change)>0?'+':''}${num(m.quantity_change)}</td><td>${num(m.quantity_after)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">No movement history for this filter yet. New movements will be recorded after the database setup is complete.</p>';
   }
 
-  function renderAll(){renderQuickItems();renderCart();renderProducts();renderCountDrafts();renderTodaySales();renderReports();renderStockMonitor();renderDashboard();renderExpenses();renderInventoryHistory();if($("recentSalesDay"))renderRecentSalesByDay();}
+  function renderAll(){renderQuickItems();renderCart();renderProducts();renderCountDrafts();renderTodaySales();renderReports();renderStockMonitor();renderDashboard();renderExpenses();renderCashFlow();renderInventoryHistory();if($("recentSalesDay"))renderRecentSalesByDay();}
   function switchPage(id){
     document.querySelectorAll(".page").forEach(p=>p.classList.toggle("hidden",p.id!==id));
     document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===id));
@@ -981,11 +1072,12 @@
     if(id==="stockMonitorPage")renderStockMonitor();
     if(id==="dashboardPage")renderDashboard();
     if(id==="expensesPage")renderExpenses();
+    if(id==="cashFlowPage")renderCashFlow();
     if(id==="inventoryHistoryPage")renderInventoryHistory();
     if(id==="assistantPage")assistantRender();
   }
   async function exportBackup(){
-    const data={app:"Gerald POS",version:4,exportedAt:new Date().toISOString(),products,sales,expenses,inventoryMovements};
+    const data={app:"Gerald POS",version:4,exportedAt:new Date().toISOString(),products,sales,expenses,cashFlowExpenses,inventoryMovements};
     const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
     const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="gerald-pos-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(a.href);
   }
@@ -1125,6 +1217,12 @@
   $("refreshExpensesButton").addEventListener("click",async()=>{await loadAuxiliaryData();renderExpenses();renderDashboard();});
   $("expenseMonthFilter").addEventListener("change",renderExpenses);
   $("expenseSearch").addEventListener("input",renderExpenses);
+  $("saveCashFlowButton").addEventListener("click",saveCashFlow);
+  $("refreshCashFlowButton").addEventListener("click",async()=>{await loadAuxiliaryData();renderCashFlow();renderDashboard();});
+  $("cashFlowReportType").addEventListener("change",renderCashFlow);
+  $("cashFlowMonth").addEventListener("change",renderCashFlow);
+  $("cashFlowDay").addEventListener("change",renderCashFlow);
+  $("printCashFlowButton").addEventListener("click",printCashFlow);
   $("refreshInventoryHistoryButton").addEventListener("click",async()=>{await loadAuxiliaryData();renderInventoryHistory();});
   $("movementMonthFilter").addEventListener("change",renderInventoryHistory);
   $("movementTypeFilter").addEventListener("change",renderInventoryHistory);
@@ -1146,6 +1244,10 @@
   $("generateReportButton").addEventListener("click",generateSalesReport);
   $("printReportButton").addEventListener("click",printGeneratedReport);
   $("reportType").addEventListener("change",()=>{$("reportDay").disabled=$("reportType").value!=="day";$("reportMonth").disabled=$("reportType").value!=="month";});
+  $("cashFlowDate").value=localDateKey();
+  $("cashFlowMonth").value=localDateKey().slice(0,7);
+  $("cashFlowDay").value=localDateKey();
+  updateLiveClock();setInterval(updateLiveClock,1000);
   $("expenseDate").value=localDateKey();
   $("expenseMonthFilter").value=localDateKey().slice(0,7);
   $("movementMonthFilter").value=localDateKey().slice(0,7);
