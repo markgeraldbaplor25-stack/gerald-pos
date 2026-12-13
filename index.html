@@ -86,6 +86,13 @@
       body.printing #generatedReport table{min-width:0;width:100%;font-size:10px}
       body.printing #generatedReport th,body.printing #generatedReport td{padding:5px;border:1px solid #ccc}
       body.printing #generatedReport .metric{border:1px solid #bbb;background:#fff}
+      body.printingDailyFinancial *{visibility:hidden!important}
+      body.printingDailyFinancial #dailyFinancialReport,body.printingDailyFinancial #dailyFinancialReport *{visibility:visible!important}
+      body.printingDailyFinancial #dailyFinancialReport{display:block!important;position:absolute;left:0;top:0;width:100%;border:0;box-shadow:none;padding:0;margin:0;background:#fff!important;color:#111!important}
+      body.printingDailyFinancial #dailyFinancialReport table{min-width:0;width:100%;font-size:10px;border-collapse:collapse}
+      body.printingDailyFinancial #dailyFinancialReport th,body.printingDailyFinancial #dailyFinancialReport td{padding:5px;border:1px solid #ccc;color:#111!important}
+      body.printingDailyFinancial #dailyFinancialReport .metric{border:1px solid #bbb;background:#fff;color:#111!important}
+      body.printingDailyFinancial #dailyFinancialReport .print-heading{display:block!important}
       body.printingStock *{visibility:hidden!important}
       body.printingStock #generatedStockReport,body.printingStock #generatedStockReport *{visibility:visible!important}
       body.printingStock #generatedStockReport{display:block!important;visibility:visible!important;position:absolute;left:0;top:0;width:100%;border:0;box-shadow:none;padding:0;margin:0;background:#fff!important}
@@ -268,6 +275,18 @@
       </div>
       <div class="actions"><button class="primary" id="generateReportButton">Generate report</button><button class="secondary" id="printReportButton" disabled>Print / Save as PDF</button></div>
       <div id="generatedReport" class="card" style="margin-top:12px"><p class="muted">Choose a report type and press Generate report.</p></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h2>Daily Financial Report</h2>
+      <p class="muted">Daily breakdown of recorded gross sales, estimated gross profit, cash flow expenses, and store expenses. Select a month, then generate or print the report.</p>
+      <div class="report-controls">
+        <div><label for="dailyFinancialMonth">Select month</label><input type="month" id="dailyFinancialMonth"></div>
+      </div>
+      <div class="actions">
+        <button class="primary" id="generateDailyFinancialButton" type="button">Generate Financial Report</button>
+        <button class="secondary" id="printDailyFinancialButton" type="button" disabled>Print / Save as PDF</button>
+      </div>
+      <div id="dailyFinancialReport" class="card" style="margin-top:12px"><p class="muted">Select a month and press Generate Financial Report.</p></div>
     </div>
     <div class="card" style="margin-top:12px">
       <h2>Month-end summary</h2>
@@ -847,6 +866,42 @@ add column if not exists description text;
     $("printReportButton").disabled=false;
     message("Category sales report generated. Check the reconciliation note before saving the PDF.","success");
   }
+  function generateDailyFinancialReport(){
+    const month=$("dailyFinancialMonth").value;
+    if(!month)return message("Choose a month first.","error");
+    const parts=month.split("-").map(Number),year=parts[0],monthIndex=parts[1]-1;
+    if(!year||monthIndex<0||monthIndex>11)return message("Please choose a valid month.","error");
+    const daysInMonth=new Date(year,monthIndex+1,0).getDate();
+    const daily={};
+    for(let day=1;day<=daysInMonth;day++){
+      const key=year+"-"+String(monthIndex+1).padStart(2,"0")+"-"+String(day).padStart(2,"0");
+      daily[key]={sales:0,profit:0,cashFlow:0,expenses:0,transactions:0};
+    }
+    for(const sale of sales){
+      const key=saleDay(sale);
+      if(daily[key]){daily[key].sales+=num(sale.total);daily[key].profit+=getSaleProfit(sale);daily[key].transactions++;}
+    }
+    for(const item of cashFlowExpenses){
+      const key=String(item.expense_date||"").slice(0,10);
+      if(daily[key])daily[key].cashFlow+=num(item.amount);
+    }
+    for(const item of expenses){
+      const key=String(item.expense_date||item.created_at||"").slice(0,10);
+      if(daily[key])daily[key].expenses+=num(item.amount);
+    }
+    const totals=Object.values(daily).reduce((a,d)=>({sales:a.sales+d.sales,profit:a.profit+d.profit,cashFlow:a.cashFlow+d.cashFlow,expenses:a.expenses+d.expenses,transactions:a.transactions+d.transactions}),{sales:0,profit:0,cashFlow:0,expenses:0,transactions:0});
+    const monthLabel=new Date(year,monthIndex,1).toLocaleDateString("en-PH",{month:"long",year:"numeric"});
+    const rows=Object.entries(daily).map(([date,d])=>`<tr><td>${new Date(date+"T12:00:00").toLocaleDateString("en-PH",{month:"short",day:"2-digit",year:"numeric"})}</td><td class="right">${money(d.sales)}</td><td class="right">${money(d.profit)}</td><td class="right cashflow-red">${money(d.cashFlow)}</td><td class="right">${money(d.expenses)}</td></tr>`).join("");
+    $("dailyFinancialReport").innerHTML=`<div class="print-heading"><h1>Gerald POS</h1><p>Daily Financial Report — ${escapeHtml(monthLabel)}</p><p>Generated: ${escapeHtml(new Date().toLocaleString("en-PH"))}</p></div><h2>Daily Financial Report — ${escapeHtml(monthLabel)}</h2><div class="grid"><div class="metric"><span>Total Gross Sales</span><strong>${money(totals.sales)}</strong></div><div class="metric"><span>Total Gross Profit (estimated)</span><strong>${money(totals.profit)}</strong></div><div class="metric"><span>Total Cash Flow</span><strong class="cashflow-red">${money(totals.cashFlow)}</strong></div><div class="metric"><span>Total Expenses</span><strong>${money(totals.expenses)}</strong></div></div><div class="tablewrap" style="margin-top:14px"><table><thead><tr><th>Date</th><th class="right">Gross Sales</th><th class="right">Gross Profit</th><th class="right">Cash Flow</th><th class="right">Expenses</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th>MONTHLY TOTAL</th><th class="right">${money(totals.sales)}</th><th class="right">${money(totals.profit)}</th><th class="right cashflow-red">${money(totals.cashFlow)}</th><th class="right">${money(totals.expenses)}</th></tr></tfoot></table></div><p class="muted" style="margin-top:10px">Sales transactions counted: ${totals.transactions}. Gross profit is estimated from recorded sale-item costs. Cash Flow is taken from Cash Flow Expenses records; Expenses is taken separately from Store Expenses records. Dates without records are shown as zero.</p>`;
+    $("printDailyFinancialButton").disabled=false;
+    message("Daily financial report generated successfully.","success");
+  }
+  function printDailyFinancialReport(){
+    if($("printDailyFinancialButton").disabled||!$("dailyFinancialReport").innerText.trim())return;
+    document.body.classList.add("printingDailyFinancial");
+    window.print();
+    setTimeout(()=>document.body.classList.remove("printingDailyFinancial"),1000);
+  }
   function printGeneratedReport(){
     if(!$("generatedReport").innerText.trim()||$("printReportButton").disabled)return;
     document.body.classList.add("printing");
@@ -1243,6 +1298,8 @@ add column if not exists description text;
   $("refreshAssistantButton").addEventListener("click",assistantRender);
   $("generateReportButton").addEventListener("click",generateSalesReport);
   $("printReportButton").addEventListener("click",printGeneratedReport);
+  $("generateDailyFinancialButton").addEventListener("click",generateDailyFinancialReport);
+  $("printDailyFinancialButton").addEventListener("click",printDailyFinancialReport);
   $("reportType").addEventListener("change",()=>{$("reportDay").disabled=$("reportType").value!=="day";$("reportMonth").disabled=$("reportType").value!=="month";});
   $("cashFlowDate").value=localDateKey();
   $("cashFlowMonth").value=localDateKey().slice(0,7);
@@ -1253,6 +1310,7 @@ add column if not exists description text;
   $("movementMonthFilter").value=localDateKey().slice(0,7);
   $("reportMonth").value=localDateKey().slice(0,7);
   $("summaryMonth").value=localDateKey().slice(0,7);
+  $("dailyFinancialMonth").value=localDateKey().slice(0,7);
   $("reportDay").value=localDateKey();
   $("reportDay").disabled=false;$("reportMonth").disabled=true;
   $("exportButton").addEventListener("click",exportBackup);
